@@ -99,7 +99,8 @@ class SecurityGuardTest {
         while (dependencyBlocks.find()) {
             assertThat(dependencyBlocks.group()).doesNotContain("<version>LATEST", "<version>RELEASE", "<version>[", "<version>(", "-SNAPSHOT</version>");
         }
-        assertThat(pom).contains("<requireUpperBoundDeps", "<requireReleaseDeps", "<failBuildOnCVSS>7", "<exclude>com.h2database:h2");
+        assertThat(pom).contains("<requireUpperBoundDeps", "<requireReleaseDeps", "<failBuildOnCVSS>7.0",
+                "<id>security</id>", "<exclude>com.h2database:h2");
     }
 
     @Test

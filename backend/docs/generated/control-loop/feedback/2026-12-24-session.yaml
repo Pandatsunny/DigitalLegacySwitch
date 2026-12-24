@@ -1,0 +1,24 @@
+# Control-Loop Session: 2026-12-24
+# Agent: backend-builder
+# Type: feedback
+entries:
+  - id: "FBK-2026-12-24-001"
+    last_seen: "2026-12-24"
+    occurrence_count: 1
+    status: "new"
+    step: "6 - backend integration handoff"
+    agent_recommendation: "Expose the optional vulnerability gate through a dependency-audit Maven profile."
+    developer_correction: "Standardize the parent CI interface on a security profile, pinned OWASP plugin, and CVSS threshold 7.0, while keeping ordinary tests free of vulnerability-data downloads."
+    classification:
+      odc_type: "Interface"
+      architecture_layer: "Infrastructure"
+      failure_pattern: "Configuration drift"
+      cognitive_bias: "Not applicable"
+    systemic_cause: "Independently selected module build interfaces can diverge from the coordinating project's CI commands."
+    guardrail_proposal:
+      type: "checklist-item"
+      description: "Verify module profile names and required environment variables against the parent integration contract; inspect the effective Maven POM and retain existing aliases when inexpensive."
+      target_file: "backend/pom.xml"
+    applicability: "Multi-agent or multi-module delivery where a parent owns shared CI and development tooling."
+    outcome: "Added security with centralized pinned audit policy; retained dependency-audit alias; confirmed effective version 12.2.0, threshold 7.0, verify/check binding; plain mvn verify passed."
+# --- END OF ENTRIES ---

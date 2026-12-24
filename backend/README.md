@@ -71,6 +71,12 @@ Supply secrets through your environment/secret manager; never commit them:
 | `SPRING_PROFILES_ACTIVE` | Local only | `dev` enables loopback-only HTTP cookie exception |
 | `NVD_API_KEY` | Audit only | Credential for dependency vulnerability-data retrieval |
 
+For the parent's local Compose setup, use `DLS_DB_URL=jdbc:postgresql://127.0.0.1:5432/digitallegacy`,
+`DLS_DB_USERNAME=digitallegacy`, an externally supplied `DLS_DB_PASSWORD`,
+and `SPRING_PROFILES_ACTIVE=dev`. Also supply `DLS_THROTTLE_SECRET` (a separate,
+high-entropy 32..256-character secret shared by all API nodes). There are no
+default secrets and no additional required environment variables.
+
 ```powershell
 java -jar target/digital-legacy-backend-0.1.0.jar
 ```
@@ -183,12 +189,19 @@ Initial RED: `FoundationTest` expected 4 schema tables, found 0; actual PostgreS
 started and shut down. Second RED: 13 HTTP tests failed because API/security
 behavior did not exist. GREEN and hardening then executed successfully.
 
+Final backend verification (2026-12-24): `mvn -B -ntp clean package` —
+**59 tests, 0 failures, 0 errors, 0 skipped**, no compiler warnings.
+The standalone launcher also passed register/login/me/vault-create/list/read/
+logout/revoked-access HTTP smoke, then its timed shutdown closed the API and
+PostgreSQL successfully. No test/development PostgreSQL process was left running.
+
 | Test file | Evidence |
 | --- | --- |
 | `FoundationTest` | Fresh real PostgreSQL, actual Flyway migration, shared schema |
 | `ApiTest` | HTTP contracts, registration uniqueness, Unicode password authentication, generic failures, CSRF/fixation/cookies, multi-node/restart/logout, fixed-clock idle/absolute expiration, ownership 404, idempotency/quota races, stable keysets, body limits, throttle windows/concurrency/forwarded spoofing, database/session failure envelopes, rollback/uniqueness, actual statement cancellation |
 | `InputRulesTest` | Null/empty/malformed inputs; before/at/over email/password/name bounds; Unicode/surrogate handling; canonical UUIDs |
 | `SecurityGuardTest` | Fail-closed configuration, production cookie flags, bounded database budgets, layering/forbidden APIs, explicit controller/service coverage mapping, version guards |
+| `RequestBoundaryFilterTest` | Safe generic 500 and pre-controller dependency 503; captured logs exclude sensitive URI/exception text and untrusted correlation data |
 | `ContractAssertions` | Actual responses checked against every endpoint's OpenAPI schema, required/extra fields, types, bounds, UUID/time formats, status and no-content behavior |
 
 Auth quotas are **not disabled** in tests. Each scenario truncates its isolated
@@ -227,8 +240,12 @@ versions. `mvn dependency:tree` provides the full resolved inventory.
 Audit command:
 
 ```powershell
-mvn -B -ntp -Pdependency-audit verify
+mvn -B -ntp -Psecurity verify
 ```
+
+`security` binds the pinned OWASP plugin to `verify`, failing at CVSS **7.0**
+or higher. Plain `mvn test` / `mvn verify` do not download CVE data.
+The earlier `dependency-audit` profile remains a compatibility alias.
 
 The audit was actually attempted on 2026-12-24 and **failed** while fetching NVD:
 HTTP **429**, incomplete database (`NoDataException`). No clean-vulnerability

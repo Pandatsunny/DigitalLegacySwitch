@@ -22,7 +22,14 @@
     <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>
     <dependency><groupId>io.zonky.test</groupId><artifactId>embedded-postgres</artifactId><version>2.2.3</version><scope>test</scope></dependency>
   </dependencies>
-  <build><plugins>
+  <build>
+  <pluginManagement><plugins>
+    <plugin><groupId>org.owasp</groupId><artifactId>dependency-check-maven</artifactId><version>12.2.0</version>
+      <configuration><failBuildOnCVSS>7.0</failBuildOnCVSS><nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable><ossindexAnalyzerEnabled>false</ossindexAnalyzerEnabled><centralAnalyzerEnabled>false</centralAnalyzerEnabled></configuration>
+      <executions><execution><id>security-audit</id><phase>verify</phase><goals><goal>check</goal></goals></execution></executions>
+    </plugin>
+  </plugins></pluginManagement>
+  <plugins>
     <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin>
     <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><configuration><showWarnings>true</showWarnings><compilerArgs><arg>-Xlint:all,-processing,-serial</arg></compilerArgs></configuration></plugin>
     <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-enforcer-plugin</artifactId><version>3.6.2</version>
@@ -37,10 +44,11 @@
   </plugins></build>
   <profiles>
   <profile><id>postgres17</id><properties><embedded-postgres.version>17.12.0</embedded-postgres.version></properties></profile>
+  <profile><id>security</id><build><plugins>
+    <plugin><groupId>org.owasp</groupId><artifactId>dependency-check-maven</artifactId></plugin>
+  </plugins></build></profile>
+  <!-- Compatibility alias; pluginManagement keeps both profiles on the same pinned audit policy. -->
   <profile><id>dependency-audit</id><build><plugins>
-    <plugin><groupId>org.owasp</groupId><artifactId>dependency-check-maven</artifactId><version>12.2.0</version>
-      <configuration><failBuildOnCVSS>7</failBuildOnCVSS><nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable><ossindexAnalyzerEnabled>false</ossindexAnalyzerEnabled><centralAnalyzerEnabled>false</centralAnalyzerEnabled></configuration>
-      <executions><execution><goals><goal>check</goal></goals></execution></executions>
-    </plugin>
+    <plugin><groupId>org.owasp</groupId><artifactId>dependency-check-maven</artifactId></plugin>
   </plugins></build></profile></profiles>
 </project>
