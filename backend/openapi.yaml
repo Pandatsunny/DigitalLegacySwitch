@@ -1,0 +1,276 @@
+openapi: 3.0.3
+info:
+  title: Digital Legacy Switch — authenticated vault foundation
+  version: 0.1.0
+  description: |
+    Account authentication and empty, owner-private vault metadata only.
+    Registration does not log in or verify email ownership. No content, encryption,
+    nominees, recovery, release, payment or provider capabilities are implemented.
+    JSON bodies are limited to 16384 UTF-8 bytes, including chunked bodies.
+    Unknown JSON fields and unsupported vault query parameters are rejected.
+    Fetch CSRF before every state-changing flow and again after login/logout.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /auth/csrf:
+    get:
+      operationId: csrf
+      security: []
+      responses:
+        '200':
+          description: Session-bound CSRF token; no-store
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Csrf'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /auth/register:
+    post:
+      operationId: register
+      security: []
+      description: |
+        Five CSRF-valid attempts per client IP per hour (shared atomic fixed window).
+        Email is trimmed/lowercased and uniquely stored. Password length counts Unicode
+        code points (not UTF-8 bytes). Duplicate email returns a generic ACCOUNT_CONFLICT.
+      parameters:
+        - {$ref: '#/components/parameters/Csrf'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Credentials'}
+      responses:
+        '201':
+          description: Account persisted; not automatically logged in; email not verified
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        '400': {$ref: '#/components/responses/Validation'}
+        '403': {$ref: '#/components/responses/Csrf'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/Payload'}
+        '429': {$ref: '#/components/responses/Throttled'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /auth/login:
+    post:
+      operationId: login
+      security: []
+      description: |
+        Ten CSRF-valid attempts per client IP per minute. Invalid credentials are generic.
+        Success rotates the session ID and invalidates the CSRF token. Re-fetch CSRF.
+        Session expires at 30 minutes idle or 8 hours absolute, whichever occurs first.
+      parameters:
+        - {$ref: '#/components/parameters/Csrf'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Credentials'}
+      responses:
+        '200':
+          description: Authenticated session; account response without credentials
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        '400': {$ref: '#/components/responses/Validation'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Csrf'}
+        '413': {$ref: '#/components/responses/Payload'}
+        '429': {$ref: '#/components/responses/Throttled'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /auth/me:
+    get:
+      operationId: me
+      responses:
+        '200':
+          description: Current authenticated account
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /auth/logout:
+    post:
+      operationId: logout
+      security: []
+      description: Invalidates the shared session. A new CSRF fetch is required.
+      parameters:
+        - {$ref: '#/components/parameters/Csrf'}
+      responses:
+        '204': {description: Session revoked; empty body}
+        '403': {$ref: '#/components/responses/Csrf'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /vaults:
+    post:
+      operationId: createVault
+      description: |
+        Owner comes only from the authenticated principal. Name is trimmed.
+        Maximum 100 vaults per account, enforced under concurrent creation.
+        Same key and normalized name replays the original 201 metadata even at quota.
+        Same key with another name is IDEMPOTENCY_CONFLICT. Key persists for vault lifetime.
+      parameters:
+        - {$ref: '#/components/parameters/Csrf'}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, format: uuid, minLength: 36, maxLength: 36}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 100, description: Trimmed Unicode code points; nonblank; no control characters}
+      responses:
+        '201':
+          description: Created or idempotently replayed vault
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Vault'}
+        '400': {$ref: '#/components/responses/Validation'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Csrf'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/Payload'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '500': {$ref: '#/components/responses/Internal'}
+    get:
+      operationId: listVaults
+      description: Stable ascending (createdAt,id) keyset page, scoped to owner; not a cross-page snapshot.
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: cursor
+          in: query
+          schema: {type: string, minLength: 1, maxLength: 256}
+      responses:
+        '200':
+          description: Bounded owner-private page
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 100
+                    items: {$ref: '#/components/schemas/Vault'}
+                  nextCursor: {type: string, nullable: true, minLength: 1, maxLength: 256}
+        '400': {$ref: '#/components/responses/Validation'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /vaults/{id}:
+    get:
+      operationId: getVault
+      description: Foreign and nonexistent IDs both return identical VAULT_NOT_FOUND semantics.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid, minLength: 36, maxLength: 36}
+      responses:
+        '200':
+          description: Owned vault metadata
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Vault'}
+        '400': {$ref: '#/components/responses/Validation'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '500': {$ref: '#/components/responses/Internal'}
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: DLS_SESSION
+      description: HttpOnly, SameSite=Lax, Secure in production; dev profile loopback HTTP exception
+  parameters:
+    Csrf:
+      name: X-CSRF-TOKEN
+      in: header
+      required: true
+      schema: {type: string, minLength: 1, maxLength: 256}
+  schemas:
+    Csrf:
+      type: object
+      additionalProperties: false
+      required: [token, headerName]
+      properties:
+        token: {type: string, minLength: 1, maxLength: 256}
+        headerName: {type: string, enum: [X-CSRF-TOKEN]}
+    Credentials:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: {type: string, minLength: 3, maxLength: 254, description: Normalized unquoted ASCII mailbox, local part 1..64, domain labels 1..63}
+        password: {type: string, format: password, minLength: 12, maxLength: 128, writeOnly: true, description: Unicode code points, never trimmed or truncated}
+    Account:
+      type: object
+      additionalProperties: false
+      required: [id, email]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, minLength: 3, maxLength: 254}
+    Vault:
+      type: object
+      additionalProperties: false
+      required: [id, name, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 100}
+        createdAt: {type: string, format: date-time, description: ISO-8601 UTC instant}
+    Error:
+      type: object
+      additionalProperties: false
+      required: [status, errorCode, detail, correlationId]
+      properties:
+        status: {type: integer, minimum: 400, maximum: 599}
+        errorCode:
+          type: string
+          enum: [VALIDATION_FAILED, AUTHENTICATION_REQUIRED, INVALID_CREDENTIALS, CSRF_INVALID, VAULT_NOT_FOUND, ACCOUNT_CONFLICT, IDEMPOTENCY_CONFLICT, VAULT_LIMIT_REACHED, RATE_LIMITED, PAYLOAD_TOO_LARGE, DEPENDENCY_UNAVAILABLE, INTERNAL_ERROR]
+        detail: {type: string, minLength: 1, maxLength: 160}
+        correlationId: {type: string, format: uuid}
+  responses:
+    Validation:
+      description: VALIDATION_FAILED
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Unauthenticated:
+      description: AUTHENTICATION_REQUIRED or generic INVALID_CREDENTIALS
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Csrf:
+      description: CSRF_INVALID
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Conflict:
+      description: ACCOUNT_CONFLICT, IDEMPOTENCY_CONFLICT or VAULT_LIMIT_REACHED
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    NotFound:
+      description: VAULT_NOT_FOUND (identical foreign/absent)
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Payload:
+      description: PAYLOAD_TOO_LARGE
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Throttled:
+      description: RATE_LIMITED
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Unavailable:
+      description: DEPENDENCY_UNAVAILABLE (no automatic uncertain-write retry)
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Internal:
+      description: INTERNAL_ERROR (generic safe detail)
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}

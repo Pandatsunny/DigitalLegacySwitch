@@ -1,0 +1,42 @@
+schemaVersion: 1
+pathBase: repository-root
+status: documentation-reviewed-final-acceptance-pending-known-evidence-gaps
+requiredFileCount: 28
+documents:
+  - {path: docs/generated/README.md, audience: all, kind: index}
+  - {path: docs/generated/01-business-capabilities.md, audience: business, kind: primary}
+  - {path: docs/generated/02-service-context.md, audience: architecture, kind: primary}
+  - {path: docs/generated/03-runtime-flows.md, audience: developer-operator, kind: primary}
+  - {path: docs/generated/04-technical-map.md, audience: developer, kind: primary}
+  - {path: docs/generated/glossary.md, audience: all, kind: governance}
+  - {path: docs/generated/05-dependency-catalog.md, audience: architecture, kind: governance}
+  - {path: docs/generated/ownership-and-operating-rules.md, audience: operator, kind: governance}
+  - {path: docs/generated/change-impact-patterns.md, audience: planner-developer, kind: governance}
+  - {path: docs/generated/non-functional-rules.md, audience: architecture-operator, kind: governance}
+  - {path: docs/generated/06-operations-runbook.md, audience: operator, kind: governance}
+  - {path: docs/generated/07-release-readiness-and-rollback.md, audience: operator, kind: governance}
+  - {path: docs/generated/08-data-classification-and-controls.md, audience: security, kind: governance}
+  - {path: docs/generated/09-slos-alerts-and-observability.md, audience: operator, kind: governance}
+  - {path: docs/generated/10-known-failure-modes.md, audience: operator, kind: governance}
+  - {path: docs/generated/11-security-threat-model.md, audience: security, kind: governance}
+  - {path: docs/generated/12-data-lifecycle.md, audience: security-operator, kind: governance}
+  - {path: docs/generated/13-documentation-validation-and-coverage.md, audience: reviewer, kind: governance}
+  - {path: docs/generated/14-rule-inventory.md, audience: business-developer, kind: governance}
+  - {path: docs/generated/15-entity-attribute-catalog.md, audience: developer, kind: governance}
+  - {path: docs/generated/adr/README.md, audience: architecture, kind: adr-index}
+  - {path: docs/generated/machine/service-manifest.yaml, audience: machine, kind: manifest}
+  - {path: docs/generated/machine/dependency-graph.mmd, audience: machine, kind: graph}
+  - {path: docs/generated/machine/change-impact-map.yaml, audience: machine, kind: impact-map}
+  - {path: docs/generated/machine/doc-index.yaml, audience: machine, kind: index}
+  - {path: docs/generated/machine/rule-inventory.yaml, audience: machine, kind: rules}
+  - {path: docs/generated/machine/entity-catalog.yaml, audience: machine, kind: entities}
+  - {path: docs/generated/machine/api-contract-catalog.yaml, audience: machine, kind: contracts}
+additional:
+  - {path: README.md, audience: developer, kind: local-quickstart}
+  - {path: docs/generated/dependency-risk-register.md, audience: security-developer, kind: risks}
+  - {path: docs/generated/adr/0001-metadata-only-first-slice.md, audience: architecture, kind: decision}
+preserved:
+  - {path: docs/README.md, treatment: append-current-slice-links}
+  - {path: docs/proposed-architecture.md, treatment: preserve-proposal-append-current-status}
+  - {path: docs/requirements-and-decisions.md, treatment: preserve-requirements-append-slice}
+  - {path: docs/discussion-2026-12-24.md, treatment: unchanged-archive}

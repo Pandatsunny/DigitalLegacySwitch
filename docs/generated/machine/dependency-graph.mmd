@@ -1,0 +1,11 @@
+flowchart LR
+    ACTOR_OWNER["Account owner"] --> CLIENT_WEB["Web client"]
+    CLIENT_WEB --> SVC_DLS["DigitalLegacySwitch API"]
+    SVC_DLS --> CAP_REGISTER["Registration"]
+    SVC_DLS --> CAP_SESSION["Sessions"]
+    SVC_DLS --> CAP_VAULT_CREATE["Vault metadata creation"]
+    SVC_DLS --> CAP_VAULT_READ["Owner metadata reads"]
+    CAP_REGISTER --> DEP_POSTGRES["PostgreSQL"]
+    CAP_SESSION --> DEP_POSTGRES
+    CAP_VAULT_CREATE --> DEP_POSTGRES
+    CAP_VAULT_READ --> DEP_POSTGRES

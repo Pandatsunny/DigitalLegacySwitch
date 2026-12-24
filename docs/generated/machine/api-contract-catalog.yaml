@@ -1,0 +1,166 @@
+schemaVersion: 1
+pathBase: repository-root
+status: openapi-derived-summary-backend-execution-pending
+authoritativeSpec:
+  type: OpenAPI
+  path: backend/openapi.yaml
+  presentAtSnapshot: true
+  owner: backend-contributor
+  inspected: true
+shared:
+  protocol: REST
+  direction: inbound
+  contentType: application/json
+  maxJsonBytes: 16384
+  errorEnvelope: {status: integer, errorCode: string, detail: safe-string, correlationId: string}
+  errorCodeStrings: [VALIDATION_FAILED, AUTHENTICATION_REQUIRED, INVALID_CREDENTIALS, CSRF_INVALID, VAULT_NOT_FOUND, ACCOUNT_CONFLICT, IDEMPOTENCY_CONFLICT, VAULT_LIMIT_REACHED, RATE_LIMITED, PAYLOAD_TOO_LARGE, DEPENDENCY_UNAVAILABLE, INTERNAL_ERROR]
+  cookie:
+    name: DLS_SESSION
+    httpOnly: true
+    sameSite: Lax
+    secureProduction: true
+    developmentException: explicit-loopback-http-only
+    idleMinutes: 30
+    absoluteHours: 8
+  csrf: Required on state-changing auth/vault calls; get token/headerName and refetch after auth changes
+  ownership: backend-contributor
+  compatibilitySensitivity: High
+  contractSpecType: OpenAPI
+  contractSpecPath: backend/openapi.yaml
+  entryDefaults: Each entry inherits ownership and compatibilitySensitivity from shared
+contracts:
+  - contractId: API-AUTH-CSRF
+    contractSpecType: OpenAPI
+    contractSpecPath: backend/openapi.yaml
+    apiName: Obtain CSRF token
+    protocol: REST
+    endpoint: GET /api/v1/auth/csrf
+    capabilityIds: [CAP-SESSION]
+    direction: inbound
+    requestSummary: No body
+    responseSummary: "{token: string, headerName: string}"
+    validations: []
+    errorCodes: []
+    idempotencyRule: Read/bootstrap; no vault mutation
+    downstreamSystems: [DEP-POSTGRES]
+    datastoreTargets: [spring_session, spring_session_attributes]
+    notes: Session-bound token 1-256 characters; headerName X-CSRF-TOKEN; no-store; error details use referenced OpenAPI responses
+  - contractId: API-AUTH-REGISTER
+    contractSpecType: OpenAPI
+    contractSpecPath: backend/openapi.yaml
+    apiName: Register account
+    protocol: REST
+    endpoint: POST /api/v1/auth/register
+    capabilityIds: [CAP-REGISTER]
+    direction: inbound
+    requestSummary: "{email: string, password: string}; CSRF header"
+    responseSummary: "201 {id: UUID, email: string}; no automatic login"
+    validations: [email-3-254-normalized-unique, password-12-128, json-max-16384, csrf, registration-5-hour-IP]
+    errorCodes: []
+    idempotencyRule: Normalized unique email prevents duplicate accounts; no success replay contract
+    downstreamSystems: [DEP-POSTGRES]
+    datastoreTargets: [accounts, auth_throttle]
+    notes: Email unverified; normalized unquoted ASCII mailbox; local part 1-64 and domain labels 1-63; Unicode code-point password length; CSRF-valid fixed-window attempts
+  - contractId: API-AUTH-LOGIN
+    contractSpecType: OpenAPI
+    contractSpecPath: backend/openapi.yaml
+    apiName: Login
+    protocol: REST
+    endpoint: POST /api/v1/auth/login
+    capabilityIds: [CAP-SESSION]
+    direction: inbound
+    requestSummary: "{email: string, password: string}; CSRF header"
+    responseSummary: "200 {id: UUID, email: string}; authenticated session cookie"
+    validations: [credential-validation, csrf, login-10-minute-IP, json-max-16384]
+    errorCodes: []
+    idempotencyRule: No automatic retry of state-changing authentication
+    downstreamSystems: [DEP-POSTGRES]
+    datastoreTargets: [accounts, auth_throttle, spring_session, spring_session_attributes]
+    notes: Refetch CSRF after authentication; invalid credentials cannot create authenticated access
+  - contractId: API-AUTH-ME
+    contractSpecType: OpenAPI
+    contractSpecPath: backend/openapi.yaml
+    apiName: Current account
+    protocol: REST
+    endpoint: GET /api/v1/auth/me
+    capabilityIds: [CAP-SESSION]
+    direction: inbound
+    requestSummary: Session cookie; no body
+    responseSummary: "200 {id: UUID, email: string}; 401 without valid session"
+    validations: [idle-and-absolute-session-age]
+    errorCodes: []
+    idempotencyRule: Read only
+    downstreamSystems: [DEP-POSTGRES]
+    datastoreTargets: [accounts, spring_session, spring_session_attributes]
+  - contractId: API-AUTH-LOGOUT
+    contractSpecType: OpenAPI
+    contractSpecPath: backend/openapi.yaml
+    apiName: Logout
+    protocol: REST
+    endpoint: POST /api/v1/auth/logout
+    capabilityIds: [CAP-SESSION]
+    direction: inbound
+    requestSummary: Session cookie and CSRF header
+    responseSummary: "204 with no body; session invalidated"
+    validations: [csrf]
+    errorCodes: []
+    idempotencyRule: Anonymous logout permitted with valid CSRF; shared session invalidated when present
+    downstreamSystems: [DEP-POSTGRES]
+    datastoreTargets: [spring_session, spring_session_attributes]
+    notes: Refetch anonymous CSRF after logout
+  - contractId: API-VAULT-CREATE
+    contractSpecType: OpenAPI
+    contractSpecPath: backend/openapi.yaml
+    apiName: Create metadata vault
+    protocol: REST
+    endpoint: POST /api/v1/vaults
+    capabilityIds: [CAP-VAULT-CREATE]
+    direction: inbound
+    requestSummary: "{name: string}; session cookie, CSRF header, required UUID Idempotency-Key"
+    responseSummary: "201 {id: UUID, name: string, createdAt: timestamp}"
+    validations: [trimmed-name-1-100, maximum-100-vaults-per-account-atomic, uuid-key, csrf, owner-from-session, json-max-16384]
+    errorCodes: []
+    knownErrorStatuses: {differentPayloadSameKey: 409}
+    idempotencyRule: Unique owner/key permanently; same payload original 201 without duplicate; different payload 409
+    downstreamSystems: [DEP-POSTGRES]
+    datastoreTargets: [accounts, vaults, spring_session]
+    notes: Normalized-name equality; replay precedes quota check; Unicode code-point name bound; no controls or unknown fields
+  - contractId: API-VAULT-LIST
+    contractSpecType: OpenAPI
+    contractSpecPath: backend/openapi.yaml
+    apiName: List owned metadata vaults
+    protocol: REST
+    endpoint: GET /api/v1/vaults
+    capabilityIds: [CAP-VAULT-READ]
+    direction: inbound
+    requestSummary: Session cookie; optional integer limit default20, optional opaque cursor
+    responseSummary: "{items: array of {id,name,createdAt}, nextCursor: string-or-null}"
+    validations: [limit-1-100, owner-from-session, cursor-1-256, no-unknown-or-repeated-query-parameters]
+    errorCodes: []
+    idempotencyRule: Read only; pages may change as new vaults are created
+    downstreamSystems: [DEP-POSTGRES]
+    datastoreTargets: [vaults, spring_session]
+    notes: Ascending createdAt/id keyset; no cross-page snapshot; server implementation uses URL-safe unpadded base64 of time and UUID; clients treat cursor as opaque
+  - contractId: API-VAULT-GET
+    contractSpecType: OpenAPI
+    contractSpecPath: backend/openapi.yaml
+    apiName: Get owned metadata vault
+    protocol: REST
+    endpoint: "GET /api/v1/vaults/{id}"
+    capabilityIds: [CAP-VAULT-READ]
+    direction: inbound
+    requestSummary: Session cookie and vault UUID path parameter
+    responseSummary: "Owned {id: UUID, name: string, createdAt: timestamp}; foreign and missing both 404"
+    validations: [owner-from-session, identifier-validation]
+    errorCodes: []
+    knownErrorStatuses: {foreignOrMissing: 404}
+    idempotencyRule: Read only
+    downstreamSystems: [DEP-POSTGRES]
+    datastoreTargets: [vaults, spring_session]
+responseAuthority: Per-operation response statuses and schemas are in backend/openapi.yaml; empty entry errorCodes means refer to that spec, not no errors
+unknowns:
+  - Backend executed contract-test report
+  - Successful live frontend/backend integration
+clientToleranceGaps:
+  - Frontend cursor guard allows 2048 characters vs OpenAPI 256
+  - Frontend CSRF token guard allows 4096 characters vs OpenAPI 256

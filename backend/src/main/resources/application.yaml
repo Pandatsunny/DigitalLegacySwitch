@@ -1,0 +1,58 @@
+spring:
+  application:
+    name: digital-legacy-switch
+  datasource:
+    url: ${DLS_DB_URL:}
+    username: ${DLS_DB_USERNAME:}
+    password: ${DLS_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 8
+      minimum-idle: 1
+      connection-timeout: 3000
+      validation-timeout: 1000
+      initialization-fail-timeout: 5000
+      connection-init-sql: SET statement_timeout = '3s'; SET lock_timeout = '2s'; SET idle_in_transaction_session_timeout = '5s'
+      data-source-properties:
+        connectTimeout: 3
+        socketTimeout: 5
+  jdbc:
+    template:
+      query-timeout: 3s
+  transaction:
+    default-timeout: 5s
+  session:
+    timeout: 30m
+    jdbc:
+      initialize-schema: never
+      cleanup-cron: "-"
+  flyway:
+    enabled: true
+    connect-retries: 0
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: none
+  max-http-request-header-size: 8KB
+  tomcat:
+    threads:
+      max: 32
+      min-spare: 2
+    accept-count: 32
+    max-connections: 128
+    connection-timeout: 5s
+    max-swallow-size: 16KB
+    max-http-form-post-size: 16KB
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+dls:
+  throttle-secret: ${DLS_THROTTLE_SECRET:}
+logging:
+  level:
+    org.springframework.jdbc: WARN
+    org.springframework.security: WARN
+    com.zaxxer.hikari: WARN
+    org.apache.catalina: WARN

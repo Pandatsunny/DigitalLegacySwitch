@@ -45,3 +45,16 @@ content, and internal assistant instructions are not part of the archive.
 
 No application code, API implementation, migrations, dependencies, numerical
 service-level objectives, or executed product tests are included.
+
+## Current first-slice implementation supplement
+
+The sections above preserve the original discussion baseline. A narrower first
+implementation slice has since been approved: registration with unverified email,
+bounded login/logout sessions, and owner-only named vault **metadata** create/get/list.
+Implementation and verification are being completed; this update does not claim
+all tests have passed.
+
+Start with the [living documentation](generated/README.md), [local commands](../README.md)
+and [evidence ledger](generated/13-documentation-validation-and-coverage.md).
+Uploads, password storage, E2EE, nominees, policies, reminders, release and billing
+remain future scope. The original discussion is unchanged archival evidence.

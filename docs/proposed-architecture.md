@@ -362,3 +362,24 @@ Before implementation:
 
 No production-readiness pass, executed product tests, or legal certification
 is claimed by this document.
+
+## 13. First-slice implementation supplement — 24 December 2026
+
+All preceding sections remain the preserved **candidate full-product design**.
+They must not be read as implemented behavior. The approved first implementation
+is narrower: web registration with unverified email, bounded DB-backed sessions,
+and named owner vault metadata create/get/list.
+
+The current declared stack is Java 17/Maven, Spring Boot 4.2.1 (build compatibility
+pending verification), Node 24.24.0/React, and PostgreSQL 17. This supersedes the
+earlier “no stack selected” statement only for this first slice, not for future
+providers or cryptographic protocols.
+
+No uploads, password vault, E2EE, nominees, release policies, reminders, release
+worker or billing integration is implemented as part of this slice. Future UI
+controls must remain disabled. Tens of millions of registered accounts is a
+scale design intent, not measured concurrent throughput.
+
+See [current context](generated/02-service-context.md),
+[runtime flows](generated/03-runtime-flows.md) and
+[verification status](generated/13-documentation-validation-and-coverage.md).

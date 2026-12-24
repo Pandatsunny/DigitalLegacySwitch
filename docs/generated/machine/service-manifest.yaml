@@ -1,0 +1,122 @@
+schemaVersion: 1
+asOf: "2026-12-24"
+evidenceStatus: source-and-openapi-observed-frontend-reported-pass-backend-pending
+pathBase: repository-root
+service:
+  id: SVC-DLS
+  name: DigitalLegacySwitch
+  purpose: Registration, bounded sessions and owner-only vault metadata
+  boundedContext: account-and-vault-metadata
+  owners:
+    implementation: backend-and-frontend-contributors
+    integration: integration-owner
+    production: null
+  criticality: sensitive-personal-metadata
+  environments:
+    local: loopback-dev
+    production: not-certified
+  contract-specs:
+    - {type: OpenAPI, path: backend/openapi.yaml, authority: authoritative, version: "3.0.3"}
+  expectedContract:
+    type: OpenAPI
+    path: backend/openapi.yaml
+    status: present-and-inspected
+    owner: backend-contributor
+    authorityWhenPresent: authoritative
+  normalizedContractCatalog: docs/generated/machine/api-contract-catalog.yaml
+capabilities:
+  - id: CAP-REGISTER
+    name: Register account
+    goal: Establish a unique account identity
+    actor: visitor
+    trigger: Submit email and password
+    outcome: Account created without login; email unverified
+    businessValue: Controlled onboarding
+    rules: [RULE-ACCOUNT-001, RULE-CSRF-001, RULE-THROTTLE-001]
+    keywords: [signup, email, password, registration]
+  - id: CAP-SESSION
+    name: Authenticate and end session
+    goal: Restrict private access to authenticated owners
+    actor: account-owner
+    trigger: Login, protected request or logout
+    outcome: Bounded authenticated access or safe rejection
+    businessValue: Protect owner metadata
+    rules: [RULE-AUTH-001, RULE-CSRF-001, RULE-THROTTLE-001]
+    keywords: [login, logout, cookie, session, csrf]
+  - id: CAP-VAULT-CREATE
+    name: Create vault metadata
+    goal: Organize named metadata once per intended request
+    actor: authenticated-owner
+    trigger: Submit name and UUID idempotency key
+    outcome: One original or replayed vault record
+    businessValue: Avoid duplicate organization records
+    rules: [RULE-VAULT-001, RULE-OWNER-001, RULE-IDEMPOTENCY-001, RULE-CSRF-001]
+    keywords: [vault, name, create, duplicate, quota]
+  - id: CAP-VAULT-READ
+    name: Read own vault metadata
+    goal: Discover only owned metadata
+    actor: authenticated-owner
+    trigger: List or open a vault
+    outcome: Bounded owner-only page or individual record
+    businessValue: Private organization
+    rules: [RULE-OWNER-001, RULE-PAGE-001]
+    keywords: [list, cursor, owner, vault]
+apis:
+  - {id: API-AUTH-CSRF, method: GET, path: /api/v1/auth/csrf, capabilityIds: [CAP-SESSION]}
+  - {id: API-AUTH-REGISTER, method: POST, path: /api/v1/auth/register, capabilityIds: [CAP-REGISTER]}
+  - {id: API-AUTH-LOGIN, method: POST, path: /api/v1/auth/login, capabilityIds: [CAP-SESSION]}
+  - {id: API-AUTH-ME, method: GET, path: /api/v1/auth/me, capabilityIds: [CAP-SESSION]}
+  - {id: API-AUTH-LOGOUT, method: POST, path: /api/v1/auth/logout, capabilityIds: [CAP-SESSION]}
+  - {id: API-VAULT-CREATE, method: POST, path: /api/v1/vaults, capabilityIds: [CAP-VAULT-CREATE]}
+  - {id: API-VAULT-LIST, method: GET, path: /api/v1/vaults, capabilityIds: [CAP-VAULT-READ]}
+  - {id: API-VAULT-GET, method: GET, path: "/api/v1/vaults/{id}", capabilityIds: [CAP-VAULT-READ]}
+apiDetails: docs/generated/machine/api-contract-catalog.yaml
+dependencies:
+  - id: DEP-POSTGRES
+    type: database
+    name: PostgreSQL
+    purpose: Accounts, vaults, sessions, replay and shared abuse counters
+    criticality: required
+    fallback: fail-safely-never-bypass-auth-or-dedupe
+    configuredBudgetsSeconds: {connect: 3, socket: 5, statement: 3, lock: 2, transaction: 5}
+    uncertainWriteRetries: 0
+    localImageSource: compose.yaml
+  - {id: DEP-JAVA, type: runtime, version: "17", productionPatchStatus: maintained-patch-required}
+  - {id: DEP-NODE, type: build-runtime, version: "24.24.0", source: .nvmrc}
+invariants:
+  - RULE-BOUNDS-001
+  - RULE-ERROR-001
+  - RULE-CONFIG-001
+  - Owner-key replay identity is permanent for the vault lifetime
+futureNotImplemented: [uploads, password-vault, E2EE, nominees, policies, reminders, release, billing]
+scale:
+  intent: tens-of-millions-of-registered-accounts
+  measuredConcurrentThroughput: null
+  performanceTestsInScope: false
+evidence:
+  sourceObserved:
+    - backend/pom.xml
+    - backend/src/main/resources/application.yaml
+    - backend/src/main/resources/db/migration/V1__authenticated_vault_foundation.sql
+    - frontend/package-lock.json
+  reports: docs/generated/13-documentation-validation-and-coverage.md
+  frontendTests: {source: parent-report, passed: 74, suites: 3}
+  frontendBuild: {source: parent-report, result: passed-strict-typescript-and-vite}
+  frontendAudit: {source: parent-report, command: "npm audit --audit-level=high", reportedVulnerabilities: 0}
+  backendTestExecution: pending-report
+  browser:
+    source: parent-report
+    liveViteHttpStatus: 200
+    unavailableBackendStatus: 502
+    unavailableBackendUi: reconnect-error-not-anonymous-or-empty-success
+    responsiveViewports: ["390x844", "1440x1000"]
+    responsiveAuthMe: mocked-401
+    mockRemoved: true
+    liveBackendIntegration: pending
+  setup:
+    source: parent-report-and-source-inspection
+    fields: 5
+    independentSecretBytes: 32
+    throttleSecretStableAcrossRestarts: required
+  composeRuntimeTested: false
+  githubWorkflowExecuted: false

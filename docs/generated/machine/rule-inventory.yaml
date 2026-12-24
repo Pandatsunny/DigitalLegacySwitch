@@ -1,0 +1,154 @@
+schemaVersion: 1
+evidenceStatus: backend-source-tests-observed-execution-pending-frontend-reported-pass
+pathBase: repository-root
+missingTestPolicy: Empty relatedTests means an explicit evidence gap, not no test needed
+rules:
+  - ruleId: RULE-ACCOUNT-001
+    ruleName: Unique normalized unverified identity
+    ruleType: validation
+    description: Email 3-254 normalized unique; password 12-128 and supported PBKDF2
+    appliesToCapability: [CAP-REGISTER]
+    triggerCondition: Registration submission
+    expectedBehavior: "201 account; not auto-login; email remains unverified"
+    failureBehavior: Reject invalid or duplicate without duplicate account
+    relatedApis: [API-AUTH-REGISTER]
+    relatedCodeAreas: [backend-auth, backend/src/main/resources/db/migration/V1__authenticated_vault_foundation.sql]
+    relatedTests: [frontend/tests/validation.test.ts]
+    pendingScenarios: [backend-boundaries, duplicate-race, no-auto-login]
+  - ruleId: RULE-AUTH-001
+    ruleName: Bounded DB-backed session
+    ruleType: security
+    description: DLS_SESSION HttpOnly SameSite Lax; Secure production; 30 min idle, 8 h absolute
+    appliesToCapability: [CAP-SESSION]
+    triggerCondition: Login, protected request, logout
+    expectedBehavior: Persist authenticated session and enforce age/invalidation
+    failureBehavior: No authenticated access after rejection, expiry or logout
+    relatedApis: [API-AUTH-LOGIN, API-AUTH-ME, API-AUTH-LOGOUT]
+    relatedCodeAreas: [backend-session-security]
+    relatedTests: [frontend/tests/api.test.ts]
+    pendingScenarios: [fixation, expiry-boundaries, cookie-policy, persistent-logout]
+    notes: Loopback HTTP development exception only
+  - ruleId: RULE-CSRF-001
+    ruleName: State-changing CSRF protection
+    ruleType: security
+    description: Bootstrap token/headerName; refetch after auth changes
+    appliesToCapability: [CAP-REGISTER, CAP-SESSION, CAP-VAULT-CREATE]
+    triggerCondition: State-changing auth or vault request
+    expectedBehavior: Require valid CSRF token
+    failureBehavior: Reject without mutation
+    relatedApis: [API-AUTH-CSRF, API-AUTH-REGISTER, API-AUTH-LOGIN, API-AUTH-LOGOUT, API-VAULT-CREATE]
+    relatedCodeAreas: [backend-security-filter, frontend-api-client]
+    relatedTests: [frontend/tests/api.test.ts]
+    pendingScenarios: [backend-missing-invalid-stale-token]
+  - ruleId: RULE-VAULT-001
+    ruleName: Valid name and atomic vault cap
+    ruleType: business
+    description: Trimmed name 1-100; maximum 100 vaults per account
+    appliesToCapability: [CAP-VAULT-CREATE]
+    triggerCondition: New vault creation
+    expectedBehavior: Atomic cap decision and insert
+    failureBehavior: No record for invalid name or exceeded cap
+    relatedApis: [API-VAULT-CREATE]
+    relatedCodeAreas: [backend-vault-transaction]
+    relatedTests: [frontend/tests/validation.test.ts]
+    pendingScenarios: [atomic-cap-concurrency, backend-name-boundaries]
+  - ruleId: RULE-OWNER-001
+    ruleName: Owner-only metadata
+    ruleType: security
+    description: Derive owner from session, scope every read/write
+    appliesToCapability: [CAP-VAULT-CREATE, CAP-VAULT-READ]
+    triggerCondition: Vault request
+    expectedBehavior: Return or create only authenticated owner's metadata
+    failureBehavior: Foreign and missing GET both 404
+    relatedApis: [API-VAULT-CREATE, API-VAULT-LIST, API-VAULT-GET]
+    relatedCodeAreas: [backend-vault-authorization, backend-owner-query]
+    relatedTests: [backend/src/test/java/app/digitallegacy/ApiTest.java]
+    pendingScenarios: [second-account-isolation, foreign-id-and-cursor]
+  - ruleId: RULE-IDEMPOTENCY-001
+    ruleName: Permanent owner-key replay
+    ruleType: operational
+    description: Required UUID key, unique owner-key, same payload same result
+    appliesToCapability: [CAP-VAULT-CREATE]
+    triggerCondition: Create or explicit create retry
+    expectedBehavior: Original 201 record without duplicate
+    failureBehavior: Different payload 409; no automatic uncertain-write retry
+    relatedApis: [API-VAULT-CREATE]
+    relatedCodeAreas: [backend-vault-transaction, backend/src/main/resources/db/migration/V1__authenticated_vault_foundation.sql]
+    relatedTests: [frontend/tests/api.test.ts]
+    pendingScenarios: [concurrent-replay-and-conflict, replay-at-cap]
+    notes: OpenAPI and VaultService confirm normalized-name equality and replay before quota
+  - ruleId: RULE-PAGE-001
+    ruleName: Bounded owner cursor pages
+    ruleType: validation
+    description: Limit 1-100 default 20; owner/time/id index and opaque cursor
+    appliesToCapability: [CAP-VAULT-READ]
+    triggerCondition: List request
+    expectedBehavior: Bounded items and nextCursor
+    failureBehavior: Safe invalid-limit/cursor rejection
+    relatedApis: [API-VAULT-LIST]
+    relatedCodeAreas: [backend-cursor-query]
+    relatedTests: [frontend/tests/api.test.ts]
+    pendingScenarios: [limit-boundaries, cursor-tamper, stable-traversal]
+  - ruleId: RULE-THROTTLE-001
+    ruleName: Shared database abuse limits
+    ruleType: security
+    description: Login 10/min/IP, registration 5/hour/IP; no forwarded-header trust
+    appliesToCapability: [CAP-REGISTER, CAP-SESSION]
+    triggerCondition: Registration or login
+    expectedBehavior: Shared per-operation throttle using actual remote IP
+    failureBehavior: Reject over-limit; never bypass on database outage
+    relatedApis: [API-AUTH-REGISTER, API-AUTH-LOGIN]
+    relatedCodeAreas: [backend-auth-throttle]
+    relatedTests: [backend/src/test/java/app/digitallegacy/ApiTest.java]
+    pendingScenarios: [window-boundaries, multi-instance-counters, spoofed-forwarding]
+  - ruleId: RULE-BOUNDS-001
+    ruleName: Bounded resource use
+    ruleType: operational
+    description: JSON max 16 KiB; bounded pools, IO/query timeouts; no uncertain-write retries
+    appliesToCapability: [CAP-REGISTER, CAP-SESSION, CAP-VAULT-CREATE, CAP-VAULT-READ]
+    triggerCondition: Request or dependency processing
+    expectedBehavior: Reject oversized requests and fail within explicit budgets
+    failureBehavior: Safe error, not unbounded work or success-shaped fallback
+    relatedApis: [API-AUTH-REGISTER, API-AUTH-LOGIN, API-VAULT-CREATE, API-VAULT-LIST]
+    relatedCodeAreas: [backend/src/main/resources/application.yaml, backend-request-limits]
+    relatedTests: [frontend/tests/api.test.ts]
+    pendingScenarios: [backend-json-bound, dependency-timeout, bounded-cleanup]
+  - ruleId: RULE-ERROR-001
+    ruleName: Safe stable error contract
+    ruleType: compatibility
+    description: Versioned API with status/errorCode/detail/correlationId
+    appliesToCapability: [CAP-REGISTER, CAP-SESSION, CAP-VAULT-CREATE, CAP-VAULT-READ]
+    triggerCondition: Failed request
+    expectedBehavior: Safe consistent envelope
+    failureBehavior: Never expose secrets, stack traces or SQL
+    relatedApis: [API-AUTH-REGISTER, API-AUTH-LOGIN, API-AUTH-ME, API-VAULT-CREATE, API-VAULT-LIST, API-VAULT-GET]
+    relatedCodeAreas: [backend-error-handlers, frontend-api-client]
+    relatedTests: [frontend/tests/api.test.ts]
+    pendingScenarios: [backend-filter-and-controller-error-contracts]
+  - ruleId: RULE-CONFIG-001
+    ruleName: Fail-closed production
+    ruleType: security
+    description: Required secure production configuration and no source credentials
+    appliesToCapability: [CAP-REGISTER, CAP-SESSION, CAP-VAULT-CREATE, CAP-VAULT-READ]
+    triggerCondition: Startup/deployment
+    expectedBehavior: Reject unsafe production configuration
+    failureBehavior: No insecure availability fallback
+    relatedApis: []
+    relatedCodeAreas: [backend-startup-validation, backend/src/main/resources/application-dev.yaml]
+    relatedTests: [backend/src/test/java/app/digitallegacy/SecurityGuardTest.java]
+    pendingScenarios: [missing-secrets, insecure-production-cookie, non-loopback-dev]
+backendTestTraceability:
+  evidence: Existing source methods observed, execution report pending
+  pathBase: backend/src/test/java/app/digitallegacy
+  rules:
+    RULE-ACCOUNT-001: [ApiTest.registrationNormalizesPersistsDoesNotLoginAndNeverExposesHash, InputRulesTest.normalizedEmailAtBoundsAndAbove]
+    RULE-AUTH-001: [ApiTest.sessionSharedAcrossNodeAndRestartAndLogoutRevokesEveryNode, ApiTest.idleExpiryAtThirtyMinutes, ApiTest.absoluteExpiryAtEightHoursEvenWithActivity]
+    RULE-CSRF-001: [ApiTest.csrfRequiredEvenForRegisterLoginLogoutAndRotates]
+    RULE-VAULT-001: [ApiTest.concurrentQuotaAt100And101AndReplayAtQuota]
+    RULE-OWNER-001: [ApiTest.vaultOwnershipIdempotencyAndNameValidation]
+    RULE-IDEMPOTENCY-001: [ApiTest.concurrentIdempotencyAndNormalizedAccountUniqueness]
+    RULE-PAGE-001: [ApiTest.paginationUsesStableKeysetsAndRejectsInvalidLimitsAndCursor]
+    RULE-THROTTLE-001: [ApiTest.loginThrottleExactOverAndNextWindow, ApiTest.registrationThrottleExactOverAndNextWindow, ApiTest.forgedForwardedIpCannotResetLoginThrottle]
+    RULE-BOUNDS-001: [ApiTest.payloadLimitEnforcedForKnownAndStreamedUnknownLength, ApiTest.atomicThrottleConcurrentAcrossNodesAndBoundedRetention, ApiTest.realDatabaseStatementBudgetCancelsWithoutRetry]
+    RULE-ERROR-001: [ApiTest.dependencyFailureAndSessionStoreFailureHaveSafeEnvelopes, ApiTest.everyEndpointResponseMatchesOpenApiSchemas]
+    RULE-CONFIG-001: [SecurityGuardTest.productionConfigurationFailsClosedAndDevCannotBindPublicly, SecurityGuardTest.productionCookieAlwaysSecureEvenWhenRequestIsHttp]

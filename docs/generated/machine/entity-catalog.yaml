@@ -1,0 +1,76 @@
+schemaVersion: 1
+evidenceStatus: initial-migration-observed-runtime-verification-pending
+pathBase: repository-root
+schemaSource: backend/src/main/resources/db/migration/V1__authenticated_vault_foundation.sql
+entities:
+  - entity: Account
+    purpose: Identity and password verifier
+    attributes:
+      - {name: id, type: UUID, whyItMatters: Ownership identity, usedInRules: [RULE-OWNER-001], compatibilitySensitivity: High}
+      - {name: email, type: varchar254, whyItMatters: Normalized unique login identity, usedInRules: [RULE-ACCOUNT-001], compatibilitySensitivity: High}
+      - {name: password_hash, type: varchar512, whyItMatters: Credential verifier not content key, usedInRules: [RULE-ACCOUNT-001], compatibilitySensitivity: High}
+    stateTransitions: [registration-creates-account]
+    dataClassification: restricted
+    classificationNote: Email confidential; password hash restricted
+    relatedCapabilities: [CAP-REGISTER, CAP-SESSION]
+    relatedApis: [API-AUTH-REGISTER, API-AUTH-LOGIN, API-AUTH-ME]
+    relatedPersistence: [accounts]
+    relatedDependencies: [DEP-POSTGRES]
+  - entity: Vault
+    purpose: Owner metadata only
+    attributes:
+      - {name: id, type: UUID, whyItMatters: Public record identifier and cursor tie-breaker, usedInRules: [RULE-OWNER-001, RULE-PAGE-001], compatibilitySensitivity: High}
+      - {name: owner_id, type: UUID, whyItMatters: Authorization and cap boundary, usedInRules: [RULE-OWNER-001, RULE-VAULT-001], compatibilitySensitivity: High}
+      - {name: name, type: varchar100, whyItMatters: Trimmed bounded name, usedInRules: [RULE-VAULT-001], compatibilitySensitivity: High}
+      - {name: created_at, type: timestamptz, whyItMatters: Stable cursor order, usedInRules: [RULE-PAGE-001], compatibilitySensitivity: High}
+      - {name: creation_key, type: UUID, whyItMatters: Permanent owner-key identity, usedInRules: [RULE-IDEMPOTENCY-001], compatibilitySensitivity: High}
+    stateTransitions: [created-then-readable]
+    dataClassification: confidential
+    relatedCapabilities: [CAP-VAULT-CREATE, CAP-VAULT-READ]
+    relatedApis: [API-VAULT-CREATE, API-VAULT-LIST, API-VAULT-GET]
+    relatedPersistence: [vaults]
+    relatedDependencies: [DEP-POSTGRES]
+    constraints: [unique-owner_id-creation_key, owner-foreign-key, trimmed-name-1-100]
+    indexes: [owner_id-created_at-id]
+  - entity: Session
+    purpose: Shared authenticated access
+    attributes:
+      - {name: session_id, type: char36, whyItMatters: Session identity, usedInRules: [RULE-AUTH-001], compatibilitySensitivity: High}
+      - {name: creation_time, type: bigint, whyItMatters: Session creation metadata, usedInRules: [RULE-AUTH-001], compatibilitySensitivity: High}
+      - {name: last_access_time, type: bigint, whyItMatters: Idle expiry, usedInRules: [RULE-AUTH-001], compatibilitySensitivity: High}
+      - {name: expiry_time, type: bigint, whyItMatters: Expiry and cleanup selection, usedInRules: [RULE-AUTH-001, RULE-BOUNDS-001], compatibilitySensitivity: High}
+      - {name: attribute_bytes, type: bytea, whyItMatters: Security context and session attributes, usedInRules: [RULE-AUTH-001, RULE-CSRF-001], compatibilitySensitivity: High}
+    stateTransitions: [anonymous-to-authenticated, authenticated-to-invalidated, authenticated-to-expired]
+    dataClassification: restricted
+    relatedCapabilities: [CAP-SESSION]
+    relatedApis: [API-AUTH-CSRF, API-AUTH-LOGIN, API-AUTH-ME, API-AUTH-LOGOUT]
+    relatedPersistence: [spring_session, spring_session_attributes]
+    relatedDependencies: [DEP-POSTGRES]
+    notes: SessionLifetimeFilter uses dls.authAt and dls.seenAt attributes for absolute/idle expiry; execution pending
+  - entity: IdempotencyIdentity
+    purpose: Logical replay identity, physically on vault row
+    attributes:
+      - {name: owner_id, type: UUID, whyItMatters: Replay scope, usedInRules: [RULE-IDEMPOTENCY-001], compatibilitySensitivity: High}
+      - {name: creation_key, type: UUID, whyItMatters: Original operation key, usedInRules: [RULE-IDEMPOTENCY-001], compatibilitySensitivity: High}
+      - {name: name, type: varchar100, whyItMatters: Original payload comparison, usedInRules: [RULE-IDEMPOTENCY-001], compatibilitySensitivity: High}
+    stateTransitions: [created-and-retained-for-permanent-lifetime-replay]
+    dataClassification: confidential
+    relatedCapabilities: [CAP-VAULT-CREATE]
+    relatedApis: [API-VAULT-CREATE]
+    relatedPersistence: [vaults]
+    relatedDependencies: [DEP-POSTGRES]
+  - entity: AuthThrottle
+    purpose: Shared operation and IP-derived abuse accounting
+    attributes:
+      - {name: subject_hash, type: char64, whyItMatters: IP-derived subject identity, usedInRules: [RULE-THROTTLE-001], compatibilitySensitivity: High}
+      - {name: operation, type: varchar16, whyItMatters: Login versus registration window, usedInRules: [RULE-THROTTLE-001], compatibilitySensitivity: High}
+      - {name: window_start, type: bigint, whyItMatters: Window boundary, usedInRules: [RULE-THROTTLE-001], compatibilitySensitivity: High}
+      - {name: attempts, type: integer, whyItMatters: Admission decision, usedInRules: [RULE-THROTTLE-001], compatibilitySensitivity: High}
+      - {name: expires_at, type: bigint, whyItMatters: Bounded expiry cleanup, usedInRules: [RULE-BOUNDS-001], compatibilitySensitivity: Medium}
+    stateTransitions: [new-window, increment-within-window, expired]
+    dataClassification: confidential
+    relatedCapabilities: [CAP-REGISTER, CAP-SESSION]
+    relatedApis: [API-AUTH-REGISTER, API-AUTH-LOGIN]
+    relatedPersistence: [auth_throttle]
+    relatedDependencies: [DEP-POSTGRES]
+    notes: Observed HMAC-SHA256 using stable shared secret; Retention removes at most 1000 expired rows/table every 60 seconds; execution pending

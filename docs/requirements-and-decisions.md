@@ -177,3 +177,30 @@ criteria. Numerical boundary tests depend on O04, O08, O11, and O18.
 
 No code anti-pattern scan was performed: this change contains documentation
 only. No production-readiness pass is claimed.
+
+## 10. Approved first implementation slice — 24 December 2026
+
+The preceding requirements and open decisions remain the preserved full-product
+baseline. Approval of a narrow slice does not resolve future encryption,
+nomination, reminder, release, billing or legal decisions.
+
+Approved now:
+- Email/password registration with normalized unique **unverified** email;
+  successful registration does not log in.
+- Login/logout and protected DB-backed sessions with CSRF on state changes,
+  30-minute idle and 8-hour absolute limits.
+- Owner-only metadata vault create/get/list, trimmed name 1–100, bounded pages,
+  atomic maximum 100 vaults/account and permanent owner/UUID-key replay.
+- Shared database abuse throttles, safe versioned errors, explicit resource
+  budgets and fail-closed production configuration.
+
+Not implemented in this slice: uploads, password-vault storage, E2EE, nominees,
+policies, reminders, release or billing. Those controls remain disabled.
+The full-product validation scenarios above remain future requirements, not
+executed tests.
+
+Current [rules](generated/14-rule-inventory.md),
+[data catalog](generated/15-entity-attribute-catalog.md),
+[runtime contract summary](generated/03-runtime-flows.md) and
+[evidence ledger](generated/13-documentation-validation-and-coverage.md) describe
+the approved slice and distinguish observed files from pending execution.
